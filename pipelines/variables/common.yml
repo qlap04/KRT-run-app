@@ -12,6 +12,7 @@ variables:
   webAppName: $(projectName)-$(environment)-web
   functionAppName: $(projectName)-$(environment)-func
   apimName: $(projectName)-$(environment)-apim
+  swaName: $(projectName)-$(environment)-swa
 
   # Web app settings owned by the app (AzureAppServiceSettings@1). No secrets here:
   # SESSION_SECRET, ADMIN_CODE, API_KEY and GATEWAY_SECRET are Key Vault references set by the infra app stack.

@@ -1,5 +1,5 @@
 # KRT-run app deploy (repo: app)
-# develop -> Build (one job: unit + integration tests on the same build, package) -> DeployDev (approval on Environment krtrun-dev)
+# develop -> Build (one job: unit + integration tests on the same build, package) -> DeployDev (approval on Environment krtrun-dev; web, function, APIM, then frontend)
 # Optional: tick deployInfra to run the infra provision (secret, network, data and app stacks, no APIM) before the app deploy.
 name: krtrun-app-deploy-$(Date:yyyyMMdd)$(Rev:.r)
 
@@ -11,6 +11,7 @@ trigger:
     include:
     - web/**
     - function/**
+    - frontend/**
     - pipelines/**
 pr: none
 
@@ -164,3 +165,13 @@ stages:
               apimName: $(apimName)
               apiPath: $(projectName)        # APIM path = project name
               webAppName: $(webAppName)
+          # Frontend last: it needs the API published in APIM to work.
+          - template: templates/steps/swa-deploy.yml
+            parameters:
+              serviceConnection: ${{ variables.serviceConnection }}
+              nodeVersion: $(nodeVersion)
+              resourceGroup: $(resourceGroup)
+              swaName: $(swaName)
+              apimResourceGroup: $(apimResourceGroup)
+              apimName: $(apimName)
+              apiPath: $(projectName)

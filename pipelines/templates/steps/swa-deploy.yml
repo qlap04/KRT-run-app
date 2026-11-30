@@ -1,0 +1,59 @@
+# Steps: build the React frontend with the APIM URL baked in, then upload it to the Static Web App.
+# Built at deploy time (not in the Build stage) because VITE_API_BASE_URL differs per environment.
+# The browser calls APIM directly; the Static Web App only serves the built files.
+parameters:
+- name: serviceConnection
+  type: string
+- name: nodeVersion
+  type: string
+- name: resourceGroup     # resource group of the Static Web App
+  type: string
+- name: swaName
+  type: string
+- name: apimResourceGroup
+  type: string
+- name: apimName
+  type: string
+- name: apiPath           # APIM path of the API (krtrun)
+  type: string
+
+steps:
+# A deployment job does not check out the repo by itself.
+- checkout: self
+
+# CLI because no built-in task reads the APIM gateway URL or the Static Web App deployment token.
+# Both values become pipeline variables for the next steps; the token is marked secret (masked in logs).
+- task: AzureCLI@3
+  displayName: Read APIM URL and SWA deployment token
+  inputs:
+    azureSubscription: ${{ parameters.serviceConnection }}
+    scriptType: bash
+    scriptLocation: inlineScript
+    inlineScript: |
+      set -e
+      gatewayUrl=$(az apim show -g ${{ parameters.apimResourceGroup }} -n ${{ parameters.apimName }} --query gatewayUrl -o tsv)
+      swaToken=$(az staticwebapp secrets list -g ${{ parameters.resourceGroup }} -n ${{ parameters.swaName }} --query properties.apiKey -o tsv)
+      echo "##vso[task.setvariable variable=apiBaseUrl]$gatewayUrl/${{ parameters.apiPath }}"
+      echo "##vso[task.setvariable variable=swaToken;issecret=true]$swaToken"
+
+- task: UseNode@1
+  displayName: Use Node ${{ parameters.nodeVersion }}
+  inputs:
+    version: ${{ parameters.nodeVersion }}
+
+# Vite reads VITE_* variables at build time and writes them into the JS bundle (frontend/src/api/client.js).
+- script: npm ci && npm run build
+  workingDirectory: frontend
+  displayName: Build frontend (API = $(apiBaseUrl))
+  env:
+    VITE_API_BASE_URL: $(apiBaseUrl)
+
+# Upload the already built dist folder (skip_app_build: no second build inside the task).
+- task: AzureStaticWebApp@0
+  displayName: Deploy frontend to ${{ parameters.swaName }}
+  inputs:
+    cwd: $(Build.SourcesDirectory)
+    app_location: frontend/dist
+    skip_app_build: true
+    skip_api_build: true
+    azure_static_web_apps_api_token: $(swaToken)
